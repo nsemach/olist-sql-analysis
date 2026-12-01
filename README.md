@@ -4,7 +4,7 @@ SQL analysis of ~100k orders from Olist, a Brazilian e-commerce marketplace (201
 The focus is the supply chain: how reliable deliveries are, where the delays come from, what being late
 costs in customer satisfaction, and what to do about high-risk sellers.
 
-**Tools:** DuckDB, DBeaver, Python (result export & charts), Power BI (coming soon)
+**Tools:** DuckDB, DBeaver, Python (result export), Power BI (coming soon)
 **Techniques:** CTEs, window functions (rolling `RANGE` windows, `LAG`, `ROW_NUMBER`), statistical process
 control, gaps & islands, Pareto analysis, z-scores, confidence intervals, self-joins, scenario/sensitivity analysis
 
@@ -30,16 +30,6 @@ _Coming soon._
 
 _Coming soon._
 
-## Charts
-
-![Rolling 30-day on-time delivery rate with control limits](images/01_on_time_rate_control_chart.png)
-
-![Average lead time: seller handling vs transport](images/02_lead_time_handling_vs_transport.png)
-
-![Average review score by delivery delay](images/03_review_score_by_delay.png)
-
-![Delivery promise buffer vs on-time rate by customer state](images/04_promise_buffer_by_state.png)
-
 ## Power BI dashboard
 
 An interactive Power BI dashboard built on the same data is coming soon.
@@ -52,10 +42,8 @@ An interactive Power BI dashboard built on the same data is coming soon.
 │   ├── 00_load_data.sql        # loads the Kaggle CSVs into DuckDB
 │   └── 01_analysis.sql         # all analysis queries (Q1–Q9), findings as comments
 ├── results/                    # output of every query as CSV
-├── images/                     # charts used in this README
 ├── scripts/
-│   ├── export_results.py       # re-runs all queries and refreshes results/
-│   └── make_charts.py          # builds the charts in images/ from results/
+│   └── export_results.py       # re-runs all queries and refreshes results/
 ├── requirements.txt
 └── data/                       # Kaggle CSVs (not in the repo, see below)
 ```
@@ -95,7 +83,6 @@ The output of each query is in [`results/`](results/).
    ```bash
    pip install -r requirements.txt
    python scripts/export_results.py
-   python scripts/make_charts.py
    ```
 
 ## Notes & limitations
