@@ -1,0 +1,3 @@
+delivery_status,orders,avg_handling_days,avg_transport_days,median_handling_days,median_transport_days
+late,6533,6.03,27.87,4.0,26.0
+on time,89914,3.01,7.93,2.0,7.0

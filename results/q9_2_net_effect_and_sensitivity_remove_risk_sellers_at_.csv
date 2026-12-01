@@ -1,0 +1,4 @@
+threshold_pct,risk_sellers,revenue_lost,pct_revenue_lost,late_avoided,pct_late_avoided,bad_reviews_avoided,pct_bad_reviews_avoided,revenue_lost_per_late_avoided
+10,250.0,2086092.0,17.5,2001.0,32.71,1275.0,34.07,1043.0
+20,37.0,206743.0,1.73,258.0,4.22,180.0,4.81,801.0
+30,9.0,69072.0,0.58,84.0,1.37,63.0,1.68,822.0

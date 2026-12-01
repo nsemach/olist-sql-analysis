@@ -1,0 +1,3 @@
+seller_group,sellers,revenue,late_orders,late_bad_reviews,pct_revenue,pct_late,pct_bad_reviews,late_to_revenue_ratio,bad_review_to_revenue_ratio
+risk seller,37,206742.74,258.0,180.0,1.73,4.22,4.81,2.43,2.77
+other,1139,11716431.53,5859.0,3562.0,98.27,95.78,95.19,0.97,0.97

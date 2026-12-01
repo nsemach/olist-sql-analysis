@@ -1,0 +1,5 @@
+time_to_second_order,second_orders,pct,avg_value_change,avg_value_change_pct,pct_second_bigger
+1: 0-7 days,1028,36.7,-1.08,40.5,44.94
+2: 8-30 days,388,13.85,-5.28,44.43,41.24
+3: 31-90 days,492,17.57,4.55,52.86,52.24
+4: 90+ days,893,31.88,0.72,63.94,50.95
