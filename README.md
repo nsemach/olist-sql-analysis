@@ -4,7 +4,7 @@ SQL analysis of ~100k orders from Olist, a Brazilian e-commerce marketplace (201
 The focus is the supply chain: how reliable deliveries are, where the delays come from, what being late
 costs in customer satisfaction, and what to do about high-risk sellers.
 
-**Tools:** DuckDB, DBeaver, Python (result export)
+**Tools:** DuckDB, DBeaver, Python (result export & charts), Power BI (coming soon)
 **Techniques:** CTEs, window functions (rolling `RANGE` windows, `LAG`, `ROW_NUMBER`), statistical process
 control, gaps & islands, Pareto analysis, z-scores, confidence intervals, self-joins, scenario/sensitivity analysis
 
@@ -20,23 +20,29 @@ control, gaps & islands, Pareto analysis, z-scores, confidence intervals, self-j
 
 ## Key findings
 
-| # | Finding |
-|---|---------|
-| 1 | **Late delivery is the main driver of bad reviews.** On-time orders average **4.29★**. Just 1–5 days late drops it to **2.99★**, and 6+ days late to **~1.7★** (78 % of these reviews are 1–2 stars). The 95 % confidence intervals don't overlap. |
-| 2 | **Transport is the bottleneck, not sellers.** Late orders spend ~3 extra days with the seller (6.0 vs 3.0) but **~20 extra days in transport** (27.9 vs 7.9). |
-| 3 | **Spring 2018 was a real process breakdown.** The 30-day rolling on-time rate fell below the 2σ control limit from **2 Apr to 7 May 2018** (36 days, low of 80.5 %), and below 3σ on 14–24 Apr. |
-| 4 | **Promises are padded, and the Northeast is unpredictable.** Orders arrive 9–21 days before the promised date on average. The North hits ~97 % on-time only thanks to ~20-day buffers. The Northeast (AL 78.6 %, MA 82.6 %) is worst despite buffers, because delivery times vary a lot. |
-| 5 | **Revenue follows 80/20; lateness is spread wider.** 17.9 % of sellers make 80 % of revenue, while 31.2 % cause 80 % of late orders. 72 % of the "late" group are also top revenue sellers, so lateness is mostly a volume effect. |
-| 6 | **Retention is very weak.** Only **3.0 %** of customers (2,801 of 93,358) place a second delivered order. 37 % of those come back within a week. |
-| 7 | **Removing risk sellers is not worth much.** Sellers with >20 % late orders (37 sellers) make 1.7 % of revenue but cause 4.2 % of late orders. Removing them costs ~207k BRL (~800 BRL per avoided late order) and fixes only ~4 % of lateness. |
+<!-- TODO: write the key findings here. The numbers behind each one are in results/ and in the comments in sql/01_analysis.sql. -->
+
+_Coming soon._
 
 ## Recommendations
 
-1. **Fix transport first.** Review carrier performance and routing, especially for Northeast routes, since transport drives most of the delay.
-2. **Make delivery estimates more accurate per region**, rather than padding them. Long buffers hide problems and may cost conversions at checkout.
-3. **Manage risk sellers instead of removing them:** warnings, SLAs and lower search visibility at a 20 % late-order threshold.
-4. **Investigate spring 2018** (carrier strike, peak volume, system change?) to prevent it from happening again.
-5. **Work on retention**: only 3 % of customers return. Cross-sell home decor bundles (bed_bath_table + furniture_decor is the top pair).
+<!-- TODO: write the recommendations here. -->
+
+_Coming soon._
+
+## Charts
+
+![Rolling 30-day on-time delivery rate with control limits](images/01_on_time_rate_control_chart.png)
+
+![Average lead time: seller handling vs transport](images/02_lead_time_handling_vs_transport.png)
+
+![Average review score by delivery delay](images/03_review_score_by_delay.png)
+
+![Delivery promise buffer vs on-time rate by customer state](images/04_promise_buffer_by_state.png)
+
+## Power BI dashboard
+
+An interactive Power BI dashboard built on the same data is coming soon.
 
 ## Repository structure
 
@@ -46,8 +52,10 @@ control, gaps & islands, Pareto analysis, z-scores, confidence intervals, self-j
 │   ├── 00_load_data.sql        # loads the Kaggle CSVs into DuckDB
 │   └── 01_analysis.sql         # all analysis queries (Q1–Q9), findings as comments
 ├── results/                    # output of every query as CSV
+├── images/                     # charts used in this README
 ├── scripts/
-│   └── export_results.py       # re-runs all queries and refreshes results/
+│   ├── export_results.py       # re-runs all queries and refreshes results/
+│   └── make_charts.py          # builds the charts in images/ from results/
 ├── requirements.txt
 └── data/                       # Kaggle CSVs (not in the repo, see below)
 ```
@@ -87,6 +95,7 @@ The output of each query is in [`results/`](results/).
    ```bash
    pip install -r requirements.txt
    python scripts/export_results.py
+   python scripts/make_charts.py
    ```
 
 ## Notes & limitations
