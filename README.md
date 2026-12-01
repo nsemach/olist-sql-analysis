@@ -64,9 +64,10 @@ Removing them would cost ~207k BRL, about 800 BRL per avoided late order, and fi
 5. **Work on retention.** Only 3 % of customers come back. Cross-selling home decor
    (bed_bath_table + furniture_decor is the most common pair) is an easy place to start.
 
-## Power BI dashboard
+## Next steps
 
-An interactive Power BI dashboard on the same data is coming soon.
+- [ ] **Power BI dashboard** on the same data: rolling on-time rate with control limits, review score by delay,
+  seller handling vs transport time, and on-time rate by state.
 
 ## Repository structure
 
