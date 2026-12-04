@@ -11,7 +11,7 @@ annotation __PBI_TimeIntelligenceEnabled = 0
 
 annotation PBI_ProTooling = ["DevMode"]
 
-annotation PBI_QueryOrder = ["Orders","DailyOnTime"]
+annotation PBI_QueryOrder = ["DataFolder","Orders","DailyOnTime"]
 
 ref table Orders
 ref table DailyOnTime

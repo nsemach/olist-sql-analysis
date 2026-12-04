@@ -1,4 +1,5 @@
 -- Olist delivery analysis (DuckDB)
+-- Run 00_load_data.sql first, it also creates the helper views used here
 
 -- Preview
 SELECT * FROM customers LIMIT 5;
@@ -14,51 +15,40 @@ SELECT * FROM category_translation LIMIT 5;
 
 -- Q1: Rolling 30-day on-time rate + momentum
 -- Result: 80–100 %, weak periods in Jan 2018 and Apr–May 2018
--- RANGE = 30 calendar days. ROWS would cover more, because some days have no deliveries
-WITH daily AS (
-    SELECT
-        o.order_delivered_customer_date::DATE AS delivery_date,
-        SUM(CASE WHEN o.order_estimated_delivery_date::DATE - o.order_delivered_customer_date::DATE >= 0
-                 THEN 1 ELSE 0 END) AS delivery_on_time,
-        COUNT(*) AS count_of_orders
-    FROM orders o
-    WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date IS NOT NULL  -- no delivery date -> leave out
-    GROUP BY 1
-),
-rolling AS (
+-- On-time = delivered on or before the estimated date (not OTIF, the data has no "in full" info)
+WITH rolling AS (
     SELECT
         delivery_date,
-        delivery_on_time,
-        count_of_orders,
-        SUM(delivery_on_time) OVER w30 AS on_time_last_30_days,
-        SUM(count_of_orders)  OVER w30 AS orders_last_30_days,
-        ROUND(100.0 * SUM(delivery_on_time) OVER w30 / SUM(count_of_orders) OVER w30, 2) AS otif_pct
-    FROM daily
-    WINDOW w30 AS (ORDER BY delivery_date RANGE BETWEEN INTERVAL 29 DAY PRECEDING AND CURRENT ROW)
+        on_time_orders,
+        orders,
+        on_time_last_30_days,
+        orders_last_30_days,
+        ROUND(on_time_pct, 2) AS on_time_pct
+    FROM daily_on_time
 ),
 with_previous AS (
     SELECT
         *,
-        LAG(otif_pct) OVER (ORDER BY delivery_date) AS previous_otif_pct
+        LAG(on_time_pct) OVER (ORDER BY delivery_date) AS previous_on_time_pct
     FROM rolling
     WHERE orders_last_30_days >= 100  -- under 100 orders = noise at the data edges
 )
 SELECT
     delivery_date,
-    previous_otif_pct,
-    otif_pct - previous_otif_pct AS momentum,
-    delivery_on_time,
-    count_of_orders,
+    previous_on_time_pct,
+    on_time_pct - previous_on_time_pct AS momentum,
+    on_time_orders,
+    orders,
     on_time_last_30_days,
     orders_last_30_days,
-    otif_pct
+    on_time_pct
 FROM with_previous
 ORDER BY momentum DESC NULLS LAST;
 
 
 -- Q2: Seller handling time vs weight-class average (z-score)
 -- Result: the slowest sellers are 8–15 days slower than their weight class
+-- Handling time is per order, so in orders with several sellers every seller gets the same time
 WITH order_lead_times AS (
     SELECT
         o.order_id,
@@ -138,12 +128,7 @@ ORDER BY 1;
 -- Q3: Review score by how late the order was
 -- Result: 4.29 on time, 2.99 when 1–5 days late, ~1.7 after that
 -- One review per order. 8 delivered orders without a delivery date are left out
-WITH reviews_per_order AS (
-    SELECT order_id, MIN(review_score) AS review_score
-    FROM order_reviews
-    GROUP BY 1
-),
-reviewed_orders AS (
+WITH reviewed_orders AS (
     SELECT
         o.order_id,
         o.order_delivered_customer_date::DATE - o.order_estimated_delivery_date::DATE AS days_late,
@@ -186,114 +171,29 @@ ORDER BY 1;
 
 -- Q4: How many sellers make 80 % of revenue (Pareto)
 -- Result: 533 of 2,970 sellers (17.9 %)
--- seller is the tie-breaker so the running total is stable
-WITH revenue_per_seller AS (
-    SELECT
-        oi.seller_id AS seller,
-        SUM(oi.price) AS revenue
-    FROM order_items oi
-    JOIN orders o ON oi.order_id = o.order_id
-    WHERE o.order_status = 'delivered'  -- same scope as late orders
-    GROUP BY 1
-),
-cumulative AS (
-    SELECT
-        seller,
-        revenue,
-        100.0 * SUM(revenue) OVER (ORDER BY revenue DESC, seller) / SUM(revenue) OVER () AS cumulative_pct
-    FROM revenue_per_seller
-),
-with_previous AS (
-    SELECT
-        *,
-        LAG(cumulative_pct) OVER (ORDER BY revenue DESC, seller) AS previous_pct
-    FROM cumulative
-)
 SELECT
-    SUM(CASE WHEN previous_pct < 80 OR previous_pct IS NULL THEN 1 ELSE 0 END) AS sellers_in_top_80_pct,
+    SUM(CASE WHEN in_top_80 THEN 1 ELSE 0 END) AS sellers_in_top_80_pct,
     COUNT(*) AS all_sellers,
-    ROUND(100.0 * SUM(CASE WHEN previous_pct < 80 OR previous_pct IS NULL THEN 1 ELSE 0 END) / COUNT(*), 2) AS pct_of_sellers
-FROM with_previous;
+    ROUND(100.0 * SUM(CASE WHEN in_top_80 THEN 1 ELSE 0 END) / COUNT(*), 2) AS pct_of_sellers
+FROM seller_revenue_pareto;
 
 
 -- Q4b: How many sellers cause 80 % of late orders
--- Result: 398 of 1,274 sellers (31.2 %)
-WITH late_per_seller AS (
-    SELECT
-        oi.seller_id AS seller,
-        COUNT(DISTINCT o.order_id) AS late_orders
-    FROM orders o
-    JOIN order_items oi ON o.order_id = oi.order_id
-    WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date::DATE > o.order_estimated_delivery_date::DATE
-    GROUP BY 1
-),
-cumulative AS (
-    SELECT
-        seller,
-        late_orders,
-        100.0 * SUM(late_orders) OVER (ORDER BY late_orders DESC, seller) / SUM(late_orders) OVER () AS cumulative_pct
-    FROM late_per_seller
-),
-with_previous AS (
-    SELECT
-        *,
-        LAG(cumulative_pct) OVER (ORDER BY late_orders DESC, seller) AS previous_pct
-    FROM cumulative
-)
+-- Result: 398 of the 1,274 sellers that have late orders (31.2 %), 13.4 % of all 2,970 sellers
 SELECT
-    SUM(CASE WHEN previous_pct < 80 OR previous_pct IS NULL THEN 1 ELSE 0 END) AS sellers_causing_80_pct_late,
+    SUM(CASE WHEN in_top_80 THEN 1 ELSE 0 END) AS sellers_causing_80_pct_late,
     COUNT(*) AS sellers_with_late_orders,
-    ROUND(100.0 * SUM(CASE WHEN previous_pct < 80 OR previous_pct IS NULL THEN 1 ELSE 0 END) / COUNT(*), 2) AS pct_of_sellers
-FROM with_previous;
+    ROUND(100.0 * SUM(CASE WHEN in_top_80 THEN 1 ELSE 0 END) / COUNT(*), 2) AS pct_of_sellers
+FROM seller_late_pareto;
 
 
 -- Q4c: Overlap between the two groups
 -- Result: 72 % of the late group are also top revenue sellers
-WITH revenue_per_seller AS (
-    SELECT oi.seller_id AS seller, SUM(oi.price) AS revenue
-    FROM order_items oi
-    JOIN orders o ON oi.order_id = o.order_id
-    WHERE o.order_status = 'delivered'
-    GROUP BY 1
-),
-revenue_cumulative AS (
-    SELECT
-        seller,
-        revenue,
-        100.0 * SUM(revenue) OVER (ORDER BY revenue DESC, seller) / SUM(revenue) OVER () AS cumulative_pct
-    FROM revenue_per_seller
-),
-revenue_top_80 AS (
-    SELECT seller
-    FROM (
-        SELECT seller, LAG(cumulative_pct) OVER (ORDER BY revenue DESC, seller) AS previous_pct
-        FROM revenue_cumulative
-    )
-    WHERE previous_pct < 80 OR previous_pct IS NULL
-),
-late_per_seller AS (
-    SELECT oi.seller_id AS seller, COUNT(DISTINCT o.order_id) AS late_orders
-    FROM orders o
-    JOIN order_items oi ON o.order_id = oi.order_id
-    WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date::DATE > o.order_estimated_delivery_date::DATE
-    GROUP BY 1
-),
-late_cumulative AS (
-    SELECT
-        seller,
-        late_orders,
-        100.0 * SUM(late_orders) OVER (ORDER BY late_orders DESC, seller) / SUM(late_orders) OVER () AS cumulative_pct
-    FROM late_per_seller
+WITH revenue_top_80 AS (
+    SELECT seller FROM seller_revenue_pareto WHERE in_top_80
 ),
 late_top_80 AS (
-    SELECT seller
-    FROM (
-        SELECT seller, LAG(cumulative_pct) OVER (ORDER BY late_orders DESC, seller) AS previous_pct
-        FROM late_cumulative
-    )
-    WHERE previous_pct < 80 OR previous_pct IS NULL
+    SELECT seller FROM seller_late_pareto WHERE in_top_80
 )
 SELECT
     (SELECT COUNT(*) FROM revenue_top_80) AS sellers_in_revenue_80,
@@ -309,40 +209,21 @@ FROM (
 
 -- Q5: Days below the 3σ control limit (SPC)
 -- Result: limit 81.5 %, only 14–24 Apr 2018 is below it
-WITH daily AS (
-    SELECT
-        o.order_delivered_customer_date::DATE AS delivery_date,
-        SUM(CASE WHEN o.order_estimated_delivery_date::DATE - o.order_delivered_customer_date::DATE >= 0
-                 THEN 1 ELSE 0 END) AS delivery_on_time,
-        COUNT(*) AS count_of_orders
-    FROM orders o
-    WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date IS NOT NULL
-    GROUP BY 1
-),
-rolling AS (
+WITH limits AS (
     SELECT
         delivery_date,
-        100.0 * SUM(delivery_on_time) OVER w30 / SUM(count_of_orders) OVER w30 AS otif_pct,
-        SUM(count_of_orders) OVER w30 AS orders_last_30_days
-    FROM daily
-    WINDOW w30 AS (ORDER BY delivery_date RANGE BETWEEN INTERVAL 29 DAY PRECEDING AND CURRENT ROW)
-),
-limits AS (
-    SELECT
-        delivery_date,
-        otif_pct,
-        AVG(otif_pct)    OVER () AS avg_otif_pct,
-        STDDEV(otif_pct) OVER () AS stddev_otif_pct
-    FROM rolling
+        on_time_pct,
+        AVG(on_time_pct)    OVER () AS avg_on_time_pct,
+        STDDEV(on_time_pct) OVER () AS stddev_on_time_pct
+    FROM daily_on_time
     WHERE orders_last_30_days >= 100  -- under 100 orders = noise at the data edges
 )
 SELECT
     delivery_date,
-    ROUND(otif_pct, 2) AS otif_pct,
-    ROUND(avg_otif_pct - 3 * stddev_otif_pct, 2) AS lower_control_limit  -- no upper limit, max is 100 %
+    ROUND(on_time_pct, 2) AS on_time_pct,
+    ROUND(avg_on_time_pct - 3 * stddev_on_time_pct, 2) AS lower_control_limit  -- no upper limit, max is 100 %
 FROM limits
-WHERE otif_pct < avg_otif_pct - 3 * stddev_otif_pct
+WHERE on_time_pct < avg_on_time_pct - 3 * stddev_on_time_pct
 ORDER BY delivery_date;
 
 
@@ -362,88 +243,74 @@ SELECT
     COUNT(*)                     AS orders,
     ROUND(AVG(buffer_days), 2)    AS avg_buffer_days,
     ROUND(STDDEV(buffer_days), 2) AS stddev_buffer_days,
-    ROUND(100.0 * SUM(CASE WHEN buffer_days >= 0 THEN 1 ELSE 0 END) / COUNT(*), 2) AS otif_pct
+    ROUND(100.0 * SUM(CASE WHEN buffer_days >= 0 THEN 1 ELSE 0 END) / COUNT(*), 2) AS on_time_pct
 FROM buffers
 GROUP BY 1
-ORDER BY otif_pct DESC, avg_buffer_days;
+ORDER BY on_time_pct DESC, avg_buffer_days;
 
 
--- Q7: Periods below the 2σ limit (gaps & islands)
+-- Q7: Periods below the 2σ warning limit (gaps & islands)
 -- Result: 13–20 Jan 2018 and 2 Apr – 7 May 2018 (36 days)
-WITH daily AS (
-    SELECT
-        o.order_delivered_customer_date::DATE AS delivery_date,
-        SUM(CASE WHEN o.order_estimated_delivery_date::DATE - o.order_delivered_customer_date::DATE >= 0
-                 THEN 1 ELSE 0 END) AS delivery_on_time,
-        COUNT(*) AS count_of_orders
-    FROM orders o
-    WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date IS NOT NULL
-    GROUP BY 1
-),
-rolling AS (
+WITH limits AS (
     SELECT
         delivery_date,
-        100.0 * SUM(delivery_on_time) OVER w30 / SUM(count_of_orders) OVER w30 AS otif_pct,
-        SUM(count_of_orders) OVER w30 AS orders_last_30_days
-    FROM daily
-    WINDOW w30 AS (ORDER BY delivery_date RANGE BETWEEN INTERVAL 29 DAY PRECEDING AND CURRENT ROW)
-),
-limits AS (
-    SELECT
-        delivery_date,
-        otif_pct,
-        AVG(otif_pct)    OVER () AS avg_otif_pct,
-        STDDEV(otif_pct) OVER () AS stddev_otif_pct
-    FROM rolling
+        on_time_pct,
+        AVG(on_time_pct)    OVER () AS avg_on_time_pct,
+        STDDEV(on_time_pct) OVER () AS stddev_on_time_pct
+    FROM daily_on_time
     WHERE orders_last_30_days >= 100
 ),
-below_lcl AS (
+below_limit AS (
     SELECT
         delivery_date,
-        otif_pct,
+        on_time_pct,
         ROW_NUMBER() OVER (ORDER BY delivery_date) AS rn
     FROM limits
-    WHERE otif_pct < avg_otif_pct - 2 * stddev_otif_pct
+    WHERE on_time_pct < avg_on_time_pct - 2 * stddev_on_time_pct
 ),
 islands AS (
     SELECT
         (delivery_date - INTERVAL (rn) DAY)::DATE AS island_key,
         delivery_date,
-        otif_pct
-    FROM below_lcl
+        on_time_pct
+    FROM below_limit
 )
 SELECT
-    MIN(delivery_date)      AS period_start,
-    MAX(delivery_date)      AS period_end,
-    COUNT(*)                AS days,
-    ROUND(MIN(otif_pct), 2) AS worst_otif_pct
+    MIN(delivery_date)         AS period_start,
+    MAX(delivery_date)         AS period_end,
+    COUNT(*)                   AS days,
+    ROUND(MIN(on_time_pct), 2) AS worst_on_time_pct
 FROM islands
 GROUP BY island_key
 ORDER BY period_start;
 
 
 -- Q8.1: Repeat customers
--- Result: 2,801 of 93,358 customers (3.0 %)
+-- Result: 2,801 of 93,358 customers (3.0 %). Only 2,015 (2.2 %) ordered again on another day,
+-- the rest are several orders made on the same day (often split into separate orders at checkout)
 WITH orders_per_customer AS (
     SELECT
         c.customer_unique_id,
-        COUNT(o.order_id) AS orders
+        COUNT(o.order_id)                                AS orders,
+        COUNT(DISTINCT o.order_purchase_timestamp::DATE) AS order_days
     FROM orders o
     JOIN customers c ON o.customer_id = c.customer_id
     WHERE o.order_status = 'delivered'
     GROUP BY 1
 )
 SELECT
-    SUM(CASE WHEN orders > 1 THEN 1 ELSE 0 END) AS repeat_customers,
-    COUNT(*)                                    AS all_customers,
-    ROUND(100.0 * SUM(CASE WHEN orders > 1 THEN 1 ELSE 0 END) / COUNT(*), 2) AS repeat_rate_pct,
-    MAX(orders)                                 AS max_orders_per_customer
+    SUM(CASE WHEN orders > 1 THEN 1 ELSE 0 END)     AS repeat_customers,
+    SUM(CASE WHEN order_days > 1 THEN 1 ELSE 0 END) AS repeat_customers_other_day,
+    COUNT(*)                                        AS all_customers,
+    ROUND(100.0 * SUM(CASE WHEN orders > 1 THEN 1 ELSE 0 END) / COUNT(*), 2)     AS repeat_rate_pct,
+    ROUND(100.0 * SUM(CASE WHEN order_days > 1 THEN 1 ELSE 0 END) / COUNT(*), 2) AS repeat_rate_other_day_pct,
+    MAX(orders)                                     AS max_orders_per_customer
 FROM orders_per_customer;
 
 
 -- Q8.2: Time to second order and value change
--- Result: 37 % order again within a week, value about the same
+-- Result: 30 % of second orders are on the same day as the first one. Median value change is about 0 % in every group
+-- Median is used for the % change, the average is pulled up by small first orders
 WITH order_values AS (
     SELECT
         o.order_id,
@@ -480,7 +347,8 @@ second_orders AS (
     WHERE order_number = 2
 )
 SELECT
-    CASE WHEN days_between <= 7  THEN '1: 0-7 days'
+    CASE WHEN days_between = 0  THEN '0: same day'
+         WHEN days_between <= 7  THEN '1: 1-7 days'
          WHEN days_between <= 30 THEN '2: 8-30 days'
          WHEN days_between <= 90 THEN '3: 31-90 days'
          ELSE '4: 90+ days'
@@ -488,7 +356,7 @@ SELECT
     COUNT(*) AS second_orders,
     ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (), 2) AS pct,
     ROUND(AVG(order_value - first_order_value), 2) AS avg_value_change,
-    ROUND(AVG(100.0 * (order_value - first_order_value) / NULLIF(first_order_value, 0)), 2) AS avg_value_change_pct,
+    ROUND(MEDIAN(100.0 * (order_value - first_order_value) / NULLIF(first_order_value, 0)), 2) AS median_value_change_pct,
     ROUND(100.0 * SUM(CASE WHEN order_value > first_order_value THEN 1 ELSE 0 END) / COUNT(*), 2) AS pct_second_bigger
 FROM second_orders
 GROUP BY 1
@@ -521,34 +389,11 @@ ORDER BY 3 DESC;
 
 
 -- Q9: Risk sellers (>20 % of orders late)
--- One review per order. Bad review = late order with 1–2 stars
+-- Sellers with more than 10 orders (seller_stats view). Bad review = late order with 1–2 stars
 
 -- Q9.1: Risk sellers vs others
 -- Result: 1.7 % of revenue but 4.2 % of late orders
-WITH reviews_per_order AS (
-    SELECT order_id, MIN(review_score) AS review_score
-    FROM order_reviews
-    GROUP BY 1
-),
-seller_stats AS (
-    SELECT
-        oi.seller_id AS seller,
-        COUNT(DISTINCT oi.order_id) AS orders,
-        SUM(oi.price)               AS revenue,
-        COUNT(DISTINCT CASE WHEN o.order_delivered_customer_date::DATE > o.order_estimated_delivery_date::DATE
-                            THEN oi.order_id END) AS late_orders,
-        COUNT(DISTINCT CASE WHEN o.order_delivered_customer_date::DATE > o.order_estimated_delivery_date::DATE
-                             AND r.review_score <= 2
-                            THEN oi.order_id END) AS late_bad_reviews
-    FROM order_items oi
-    JOIN orders o                 ON oi.order_id = o.order_id
-    LEFT JOIN reviews_per_order r ON oi.order_id = r.order_id
-    WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date IS NOT NULL
-    GROUP BY 1
-    HAVING COUNT(DISTINCT oi.order_id) > 10
-),
-groups AS (
+WITH groups AS (
     SELECT
         CASE WHEN 100.0 * late_orders / orders > 20 THEN 'risk seller' ELSE 'other' END AS seller_group,
         COUNT(*)              AS sellers,
@@ -577,32 +422,10 @@ ORDER BY 1 DESC;
 
 
 -- Q9.2: What if risk sellers are removed (10 / 20 / 30 % thresholds)
--- Result: 20 % is best, but it fixes only ~4 % of late orders (~800 BRL lost per avoided late order)
+-- Result: at 20 % only ~4 % of late orders go away (~800 BRL lost per avoided late order).
+-- At 10 % a third of late orders go away, but 17.5 % of revenue is lost (~1,040 BRL per avoided late order)
 -- Assumes their revenue is lost completely
-WITH reviews_per_order AS (
-    SELECT order_id, MIN(review_score) AS review_score
-    FROM order_reviews
-    GROUP BY 1
-),
-seller_stats AS (
-    SELECT
-        oi.seller_id AS seller,
-        COUNT(DISTINCT oi.order_id) AS orders,
-        SUM(oi.price)               AS revenue,
-        COUNT(DISTINCT CASE WHEN o.order_delivered_customer_date::DATE > o.order_estimated_delivery_date::DATE
-                            THEN oi.order_id END) AS late_orders,
-        COUNT(DISTINCT CASE WHEN o.order_delivered_customer_date::DATE > o.order_estimated_delivery_date::DATE
-                             AND r.review_score <= 2
-                            THEN oi.order_id END) AS late_bad_reviews
-    FROM order_items oi
-    JOIN orders o                 ON oi.order_id = o.order_id
-    LEFT JOIN reviews_per_order r ON oi.order_id = r.order_id
-    WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date IS NOT NULL
-    GROUP BY 1
-    HAVING COUNT(DISTINCT oi.order_id) > 10
-),
-thresholds AS (
+WITH thresholds AS (
     SELECT * FROM (VALUES (10), (20), (30)) t(threshold_pct)
 ),
 scenarios AS (

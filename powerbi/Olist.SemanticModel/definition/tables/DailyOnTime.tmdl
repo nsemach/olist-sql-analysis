@@ -87,7 +87,7 @@ table DailyOnTime
 		source =
 				let
 				
-				    Source = Parquet.Document(File.Contents("C:\olist\powerbi\data\daily_on_time.parquet"))
+				    Source = Parquet.Document(File.Contents(DataFolder & "daily_on_time.parquet"))
 				
 				in
 				

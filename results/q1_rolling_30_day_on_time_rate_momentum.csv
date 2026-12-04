@@ -1,4 +1,4 @@
-delivery_date,previous_otif_pct,momentum,delivery_on_time,count_of_orders,on_time_last_30_days,orders_last_30_days,otif_pct
+delivery_date,previous_on_time_pct,momentum,on_time_orders,orders,on_time_last_30_days,orders_last_30_days,on_time_pct
 2017-10-19,94.78,0.9299999999999926,191.0,201,3993.0,4172.0,95.71
 2017-01-25,99.09,0.9099999999999966,18.0,18,117.0,117.0,100.0
 2018-05-10,86.65,0.8299999999999983,344.0,360,6909.0,7898.0,87.48

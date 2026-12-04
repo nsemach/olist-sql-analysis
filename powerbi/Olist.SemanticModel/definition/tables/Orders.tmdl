@@ -214,7 +214,7 @@ table Orders
 		source =
 				let
 				
-				    Source = Parquet.Document(File.Contents("C:\olist\powerbi\data\orders.parquet"))
+				    Source = Parquet.Document(File.Contents(DataFolder & "orders.parquet"))
 				
 				in
 				

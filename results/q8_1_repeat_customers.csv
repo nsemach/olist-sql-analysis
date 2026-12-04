@@ -1,2 +1,2 @@
-repeat_customers,all_customers,repeat_rate_pct,max_orders_per_customer
-2801.0,93358,3.0,15
+repeat_customers,repeat_customers_other_day,all_customers,repeat_rate_pct,repeat_rate_other_day_pct,max_orders_per_customer
+2801.0,2015.0,93358,3.0,2.16,15

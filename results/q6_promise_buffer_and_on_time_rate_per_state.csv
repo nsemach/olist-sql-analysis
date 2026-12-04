@@ -1,4 +1,4 @@
-state,orders,avg_buffer_days,stddev_buffer_days,otif_pct
+state,orders,avg_buffer_days,stddev_buffer_days,on_time_pct
 AM,145,19.57,15.75,97.24
 RO,243,20.1,9.28,97.12
 AP,67,19.69,22.29,97.01

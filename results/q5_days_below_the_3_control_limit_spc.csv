@@ -1,4 +1,4 @@
-delivery_date,otif_pct,lower_control_limit
+delivery_date,on_time_pct,lower_control_limit
 2018-04-14,81.45,81.48
 2018-04-15,81.24,81.48
 2018-04-16,81.18,81.48

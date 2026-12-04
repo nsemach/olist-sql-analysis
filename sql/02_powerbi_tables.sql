@@ -2,12 +2,7 @@
 
 -- One row per delivered order
 COPY (
-    WITH reviews_per_order AS (
-        SELECT order_id, MIN(review_score) AS review_score
-        FROM order_reviews
-        GROUP BY 1
-    ),
-    revenue_per_order AS (
+    WITH revenue_per_order AS (
         SELECT order_id, SUM(price) AS revenue
         FROM order_items
         GROUP BY 1
@@ -67,26 +62,14 @@ COPY (
 ) TO 'powerbi/data/orders.parquet' (FORMAT PARQUET);
 
 
--- Rolling 30-day on-time rate with control limits (same as Q1, Q5, Q7)
+-- Rolling 30-day on-time rate with control limits (same as Q1, Q5, Q7, uses the daily_on_time view)
 COPY (
-    WITH daily AS (
-        SELECT
-            o.order_delivered_customer_date::DATE AS delivery_date,
-            SUM(CASE WHEN o.order_estimated_delivery_date::DATE - o.order_delivered_customer_date::DATE >= 0
-                     THEN 1 ELSE 0 END) AS on_time_orders,
-            COUNT(*) AS orders
-        FROM orders o
-        WHERE o.order_status = 'delivered'
-          AND o.order_delivered_customer_date IS NOT NULL
-        GROUP BY 1
-    ),
-    rolling AS (
+    WITH rolling AS (
         SELECT
             delivery_date,
-            SUM(on_time_orders) OVER w30 * 1.0 / SUM(orders) OVER w30 AS rolling_on_time,
-            SUM(orders) OVER w30 AS orders_last_30_days
-        FROM daily
-        WINDOW w30 AS (ORDER BY delivery_date RANGE BETWEEN INTERVAL 29 DAY PRECEDING AND CURRENT ROW)
+            on_time_pct / 100 AS rolling_on_time,
+            orders_last_30_days
+        FROM daily_on_time
     ),
     limits AS (
         SELECT
