@@ -1,0 +1,224 @@
+table Orders
+	lineageTag: 4277383e-81c9-4d06-b18e-0d71cc7615d3
+
+	measure 'Delivered orders' = COUNTROWS ( Orders )
+		formatString: #,0
+		displayFolder: KPIs
+		lineageTag: 44c81dae-8bc1-4a31-988e-70d60a7a7cfc
+
+	measure 'Late orders' = CALCULATE ( COUNTROWS ( Orders ), Orders[is_late] = 1 )
+		formatString: #,0
+		displayFolder: KPIs
+		lineageTag: 38ce021b-3799-4bbe-a770-78a35d8b9284
+
+	measure 'On-time rate' = DIVIDE ( [Delivered orders] - [Late orders], [Delivered orders] )
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: KPIs
+		lineageTag: af6ae446-f27f-4562-b669-c0283472d772
+
+	measure 'Avg review' = AVERAGE ( Orders[review_score] )
+		formatString: 0.00
+		displayFolder: Reviews
+		lineageTag: 0e5b6d9c-c9b1-41d0-83de-8cb797897127
+
+	measure 'Share of 1-2 star reviews' = DIVIDE ( CALCULATE ( COUNT ( Orders[review_score] ), Orders[review_score] <= 2 ), COUNT ( Orders[review_score] ) )
+		formatString: 0%;-0%;0%
+		displayFolder: Reviews
+		lineageTag: c0756634-c691-4689-8dee-99ab710febd5
+
+	measure 'Avg seller handling days' = AVERAGE ( Orders[handling_days] )
+		formatString: 0.0
+		displayFolder: Lead time
+		lineageTag: b71fc1c5-be95-48c0-8591-2b20cfe3c76e
+
+	measure 'Avg transport days' = AVERAGE ( Orders[transport_days] )
+		formatString: 0.0
+		displayFolder: Lead time
+		lineageTag: 317d450a-31f2-47e0-b3e2-389265826bc9
+
+	measure 'Avg buffer days' = AVERAGE ( Orders[buffer_days] )
+		formatString: 0.0
+		displayFolder: Lead time
+		lineageTag: 95d5fa43-ada0-4e1b-97c8-eec0c0dd6bd3
+
+	measure 'Total revenue' = SUM ( Orders[revenue] )
+		formatString: #,0
+		displayFolder: KPIs
+		lineageTag: 460e628e-f034-41c7-8149-7c3c1d6117a2
+
+	measure 'Repeat customer rate' = VAR Customers = VALUES ( Orders[customer_unique_id] ) VAR Repeat = COUNTROWS ( FILTER ( Customers, CALCULATE ( COUNTROWS ( Orders ) ) > 1 ) ) RETURN DIVIDE ( Repeat, COUNTROWS ( Customers ) )
+		formatString: 0.0%;-0.0%;0.0%
+		displayFolder: KPIs
+		lineageTag: f4a6473c-1b73-4365-8459-b065c643d438
+
+	column order_id
+		dataType: string
+		isHidden
+		lineageTag: 9dde55b5-8db1-4f30-9a31-7bbe6c88c82a
+		summarizeBy: none
+		sourceColumn: order_id
+
+		annotation SummarizationSetBy = User
+
+	column customer_unique_id
+		dataType: string
+		isHidden
+		lineageTag: 90575ac9-5ce5-4b25-b123-dae7cb1ff367
+		summarizeBy: none
+		sourceColumn: customer_unique_id
+
+		annotation SummarizationSetBy = User
+
+	column customer_state
+		dataType: string
+		lineageTag: 4de3e70e-3607-4942-b2da-176a69369711
+		summarizeBy: none
+		sourceColumn: customer_state
+
+		annotation SummarizationSetBy = User
+
+	column region
+		dataType: string
+		lineageTag: 3e50a880-b051-40d1-aec2-fd5487fcf37d
+		summarizeBy: none
+		sourceColumn: region
+
+		annotation SummarizationSetBy = User
+
+	column purchase_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: f26e5a45-f1fc-48b9-a555-fbe84705529f
+		summarizeBy: none
+		sourceColumn: purchase_date
+
+		annotation SummarizationSetBy = User
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column delivery_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 04dfe461-98f2-4bfa-96fc-adcccb272f2a
+		summarizeBy: none
+		sourceColumn: delivery_date
+
+		annotation SummarizationSetBy = User
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column handling_days
+		dataType: int64
+		formatString: 0
+		lineageTag: 5bba60bf-adca-49f4-bec2-cac2684203e7
+		summarizeBy: none
+		sourceColumn: handling_days
+
+		annotation SummarizationSetBy = User
+
+	column transport_days
+		dataType: int64
+		formatString: 0
+		lineageTag: f2debe0d-0642-4019-b8a4-dba3a8dbd6e2
+		summarizeBy: none
+		sourceColumn: transport_days
+
+		annotation SummarizationSetBy = User
+
+	column days_late
+		dataType: int64
+		formatString: 0
+		lineageTag: 97293c07-fe96-49e2-a7d0-291ae8d83db6
+		summarizeBy: none
+		sourceColumn: days_late
+
+		annotation SummarizationSetBy = User
+
+	column buffer_days
+		dataType: int64
+		formatString: 0
+		lineageTag: 5aada6b8-370b-4f0d-9219-e1ef9139ef85
+		summarizeBy: none
+		sourceColumn: buffer_days
+
+		annotation SummarizationSetBy = User
+
+	column is_late
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: e6126a87-e7cb-4bb3-b3d0-4c3028f421f3
+		summarizeBy: none
+		sourceColumn: is_late
+
+		annotation SummarizationSetBy = User
+
+	column delivery_status
+		dataType: string
+		lineageTag: d9d1a78c-a833-45c8-ae6d-1e60f6d2daaf
+		summarizeBy: none
+		sourceColumn: delivery_status
+		sortByColumn: delivery_status_order
+
+		annotation SummarizationSetBy = User
+
+	column delivery_status_order
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 1f7e20cd-9724-4d63-b9d5-5b1651604f6b
+		summarizeBy: none
+		sourceColumn: delivery_status_order
+
+		annotation SummarizationSetBy = User
+
+	column delay_bucket
+		dataType: string
+		lineageTag: e9100670-90bb-41f8-8d7d-ce00eb9c0265
+		summarizeBy: none
+		sourceColumn: delay_bucket
+		sortByColumn: delay_bucket_order
+
+		annotation SummarizationSetBy = User
+
+	column delay_bucket_order
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: 74870f40-16e8-4b4d-a35b-835c0cb940e5
+		summarizeBy: none
+		sourceColumn: delay_bucket_order
+
+		annotation SummarizationSetBy = User
+
+	column review_score
+		dataType: int64
+		formatString: 0
+		lineageTag: 8d8f8b4e-54cf-4b7a-a199-c66d7997e98a
+		summarizeBy: none
+		sourceColumn: review_score
+
+		annotation SummarizationSetBy = User
+
+	column revenue
+		dataType: double
+		formatString: #,0.00
+		lineageTag: 3d180874-c204-4f15-9c54-569b63b9ff44
+		summarizeBy: none
+		sourceColumn: revenue
+
+		annotation SummarizationSetBy = User
+
+	partition Orders = m
+		mode: import
+		source =
+				let
+				
+				    Source = Parquet.Document(File.Contents("C:\olist\powerbi\data\orders.parquet"))
+				
+				in
+				
+				    Source
+
+	annotation PBI_ResultType = Table
+

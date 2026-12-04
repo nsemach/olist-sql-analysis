@@ -1,0 +1,97 @@
+table DailyOnTime
+	lineageTag: 0fc0c9eb-eb9b-4266-b52e-04e8682a9079
+
+	measure 'Rolling on-time rate' = AVERAGE ( DailyOnTime[rolling_on_time] )
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: d3797541-6ade-4581-835e-5f811b8ecc16
+
+	measure 'Lower limit 2 sigma' = AVERAGE ( DailyOnTime[lcl_2_sigma] )
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 18e4fcf1-f053-4d28-a6d2-259ff015d3ae
+
+	measure 'Lower limit 3 sigma' = AVERAGE ( DailyOnTime[lcl_3_sigma] )
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: f946b645-eebe-406b-aaeb-f3fd35e84ed2
+
+	column delivery_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: e24c78f2-1746-4d3a-8c0a-b2756f23f734
+		summarizeBy: none
+		sourceColumn: delivery_date
+
+		annotation SummarizationSetBy = User
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column rolling_on_time
+		dataType: double
+		formatString: 0.0%
+		lineageTag: f76e1921-f997-4a3d-b729-750a913501bf
+		summarizeBy: none
+		sourceColumn: rolling_on_time
+
+		annotation SummarizationSetBy = User
+
+	column orders_last_30_days
+		dataType: double
+		formatString: #,0
+		lineageTag: d0ccaddb-0895-442a-84c9-110991622019
+		summarizeBy: none
+		sourceColumn: orders_last_30_days
+
+		annotation SummarizationSetBy = User
+
+	column mean_on_time
+		dataType: double
+		isHidden
+		formatString: 0.0%
+		lineageTag: ea94d129-e342-405a-97dc-7a2be4da5eeb
+		summarizeBy: none
+		sourceColumn: mean_on_time
+
+		annotation SummarizationSetBy = User
+
+	column lcl_2_sigma
+		dataType: double
+		isHidden
+		formatString: 0.0%
+		lineageTag: fe44f1df-5965-4a68-8201-e202c7e37e03
+		summarizeBy: none
+		sourceColumn: lcl_2_sigma
+
+		annotation SummarizationSetBy = User
+
+	column lcl_3_sigma
+		dataType: double
+		isHidden
+		formatString: 0.0%
+		lineageTag: a6845ac5-7f1e-47e6-a811-16f9fd5c7e5d
+		summarizeBy: none
+		sourceColumn: lcl_3_sigma
+
+		annotation SummarizationSetBy = User
+
+	column below_2_sigma
+		dataType: int64
+		isHidden
+		formatString: 0
+		lineageTag: d12c6328-0a54-4d22-a6e6-dad5eae0dce9
+		summarizeBy: none
+		sourceColumn: below_2_sigma
+
+		annotation SummarizationSetBy = User
+
+	partition DailyOnTime = m
+		mode: import
+		source =
+				let
+				
+				    Source = Parquet.Document(File.Contents("C:\olist\powerbi\data\daily_on_time.parquet"))
+				
+				in
+				
+				    Source
+
+	annotation PBI_ResultType = Table
+
