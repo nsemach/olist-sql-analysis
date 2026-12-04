@@ -12,7 +12,9 @@ I wanted to find out how reliable deliveries are, where the delays come from and
 One-page Power BI report that tells the whole story: KPIs, on-time trend with control limits,
 seller vs transport time, review score by delay and on-time rate by state.
 
-Open `powerbi/Olist.pbip` in Power BI Desktop.
+![Olist delivery dashboard](images/dashboard.png)
+
+To explore it yourself, open `powerbi/Olist.pbip` in Power BI Desktop.
 
 ## Key findings
 
