@@ -35,7 +35,7 @@ Open `powerbi/Olist.pbip` in Power BI Desktop.
 | Folder | Content |
 |---|---|
 | `sql/00_load_data.sql` | Loads the Kaggle CSVs into DuckDB |
-| `sql/01_analysis.sql` | All analysis queries (Q1–Q9), finding as a comment above each |
+| `sql/01_analysis.sql` | All analysis queries (Q1–Q9), result as a comment above each |
 | `sql/02_powerbi_tables.sql` | Builds the two tables for Power BI (Parquet) |
 | `results/` | Output of every query as CSV |
 | `powerbi/` | Power BI project: data model, DAX measures and report |

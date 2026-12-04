@@ -1,13 +1,6 @@
-/* ============================================================
-   OLIST E-COMMERCE — SQL ANALYSIS (supply chain & customers)
-   Engine: DuckDB (olist.duckdb)
-   Tables: orders, order_items, order_payments, order_reviews,
-           customers, sellers, products, geolocation, category_translation
-   Note:   "OTIF" here = on-time rate (delivered <= estimated date).
-           The data has no "in full" information.
-   ============================================================ */
+-- Olist delivery analysis (DuckDB)
 
--- Data preview
+-- Preview
 SELECT * FROM customers LIMIT 5;
 SELECT * FROM geolocation LIMIT 5;
 SELECT * FROM order_items LIMIT 5;
@@ -19,10 +12,9 @@ SELECT * FROM sellers LIMIT 5;
 SELECT * FROM category_translation LIMIT 5;
 
 
--- Q1 — Rolling 30-day OTIF + momentum
--- FINDING: Rolling OTIF ranges ~80–100 %. Biggest daily gains (~+0.8–0.9 pp) are recoveries
---   from the weak periods in Jan 2018 and Apr–May 2018 (see Q7).
--- RANGE window = 30 calendar days. ROWS would span >30 days, since some days have no deliveries.
+-- Q1: Rolling 30-day on-time rate + momentum
+-- Result: 80–100 %, weak periods in Jan 2018 and Apr–May 2018
+-- RANGE = 30 calendar days. ROWS would cover more, because some days have no deliveries
 WITH daily AS (
     SELECT
         o.order_delivered_customer_date::DATE AS delivery_date,
@@ -31,7 +23,7 @@ WITH daily AS (
         COUNT(*) AS count_of_orders
     FROM orders o
     WHERE o.order_status = 'delivered'
-      AND o.order_delivered_customer_date IS NOT NULL  -- exclude orders with no delivery date
+      AND o.order_delivered_customer_date IS NOT NULL  -- no delivery date -> leave out
     GROUP BY 1
 ),
 rolling AS (
@@ -50,7 +42,7 @@ with_previous AS (
         *,
         LAG(otif_pct) OVER (ORDER BY delivery_date) AS previous_otif_pct
     FROM rolling
-    WHERE orders_last_30_days >= 100  -- drop low-volume windows at the data edges: noise
+    WHERE orders_last_30_days >= 100  -- under 100 orders = noise at the data edges
 )
 SELECT
     delivery_date,
@@ -65,9 +57,8 @@ FROM with_previous
 ORDER BY momentum DESC NULLS LAST;
 
 
--- Q2 — Seller handling time, controlled for weight (z-score within weight class)
--- FINDING: 785 sellers have >20 orders. The slowest hand orders to the carrier 8–15 days slower
---   than their weight-class average (z-score 2–4). These are seller-specific problems (see Q2b for the big picture).
+-- Q2: Seller handling time vs weight-class average (z-score)
+-- Result: the slowest sellers are 8–15 days slower than their weight class
 WITH order_lead_times AS (
     SELECT
         o.order_id,
@@ -81,7 +72,7 @@ WITH order_lead_times AS (
     WHERE o.order_status = 'delivered'
       AND o.order_delivered_customer_date IS NOT NULL
       AND o.order_delivered_carrier_date IS NOT NULL
-      AND o.order_delivered_carrier_date::DATE  >= o.order_purchase_timestamp::DATE      -- 22 orders have
+      AND o.order_delivered_carrier_date::DATE  >= o.order_purchase_timestamp::DATE  -- 22 orders have
       AND o.order_delivered_customer_date::DATE >= o.order_delivered_carrier_date::DATE  -- impossible dates
     GROUP BY 1, 2, 3, 4
 ),
@@ -117,9 +108,8 @@ HAVING COUNT(*) > 20
 ORDER BY 2 DESC, 3 DESC;
 
 
--- Q2b — Where do late orders lose time: seller handling or transport?
--- FINDING: Late orders spend ~3 more days with the seller (6.0 vs 3.0) but ~20 more days in transport
---   (27.9 vs 7.9) than on-time orders. Transport is the main bottleneck; slow sellers (Q2) are secondary.
+-- Q2b: Late vs on-time orders: days at the seller vs in transport
+-- Result: late orders +3 days at the seller, +20 days in transport
 WITH lead_times AS (
     SELECT
         CASE WHEN o.order_delivered_customer_date::DATE > o.order_estimated_delivery_date::DATE
@@ -145,12 +135,9 @@ GROUP BY 1
 ORDER BY 1;
 
 
--- Q3 — Impact of late delivery on customer satisfaction
--- FINDING: On-time orders average 4.29 (9 % are 1–2 stars). 1–5 days late drops it to 2.99 (41 % bad);
---   6+ days late ~1.7–1.8 (78 % bad). CIs don't overlap -> significant. The drop starts on day one.
--- 99,992 orders vs 99,224 reviews (<1 % missing) -> INNER JOIN is fine.
--- Excludes 8 'delivered' orders with no delivery date (they fell into the 16+ bucket via ELSE).
--- One review per order (547 orders have several), same as Q9.
+-- Q3: Review score by how late the order was
+-- Result: 4.29 on time, 2.99 when 1–5 days late, ~1.7 after that
+-- One review per order. 8 delivered orders without a delivery date are left out
 WITH reviews_per_order AS (
     SELECT order_id, MIN(review_score) AS review_score
     FROM order_reviews
@@ -197,18 +184,16 @@ FROM stats
 ORDER BY 1;
 
 
--- Q4 — Pareto concentration: what share of sellers drives 80 % of revenue?
--- FINDING: 533 of 2,970 sellers (17.9 %) drive 80 % of revenue (delivered orders). Late orders are more spread out:
---   398 of 1,274 sellers (31.2 %) cause 80 % of them. 72 % of that late group is also in the revenue group,
---   so lateness comes mostly from big sellers by volume. Removing sellers is not the fix.
--- seller is the tie-breaker in every ORDER BY: ties make a cumulative SUM non-deterministic.
+-- Q4: How many sellers make 80 % of revenue (Pareto)
+-- Result: 533 of 2,970 sellers (17.9 %)
+-- seller is the tie-breaker so the running total is stable
 WITH revenue_per_seller AS (
     SELECT
         oi.seller_id AS seller,
         SUM(oi.price) AS revenue
     FROM order_items oi
     JOIN orders o ON oi.order_id = o.order_id
-    WHERE o.order_status = 'delivered'  -- same scope as the late-order analysis
+    WHERE o.order_status = 'delivered'  -- same scope as late orders
     GROUP BY 1
 ),
 cumulative AS (
@@ -231,7 +216,8 @@ SELECT
 FROM with_previous;
 
 
--- Q4b — What share of sellers causes 80 % of late orders?
+-- Q4b: How many sellers cause 80 % of late orders
+-- Result: 398 of 1,274 sellers (31.2 %)
 WITH late_per_seller AS (
     SELECT
         oi.seller_id AS seller,
@@ -262,7 +248,8 @@ SELECT
 FROM with_previous;
 
 
--- Q4c — Are they the same sellers?
+-- Q4c: Overlap between the two groups
+-- Result: 72 % of the late group are also top revenue sellers
 WITH revenue_per_seller AS (
     SELECT oi.seller_id AS seller, SUM(oi.price) AS revenue
     FROM order_items oi
@@ -320,9 +307,8 @@ FROM (
 );
 
 
--- Q5 — OTIF statistical process control (SPC)
--- FINDING: LCL (3σ) = 81.5 %. Only 14–24 Apr 2018 falls below it (low 80.45 %): a real special cause.
--- 3σ = out-of-control points. Q7 uses 2σ (warning zone) to show broader periods of decline.
+-- Q5: Days below the 3σ control limit (SPC)
+-- Result: limit 81.5 %, only 14–24 Apr 2018 is below it
 WITH daily AS (
     SELECT
         o.order_delivered_customer_date::DATE AS delivery_date,
@@ -349,21 +335,19 @@ limits AS (
         AVG(otif_pct)    OVER () AS avg_otif_pct,
         STDDEV(otif_pct) OVER () AS stddev_otif_pct
     FROM rolling
-    WHERE orders_last_30_days >= 100  -- low-volume edge windows inflated the stddev
+    WHERE orders_last_30_days >= 100  -- under 100 orders = noise at the data edges
 )
 SELECT
     delivery_date,
     ROUND(otif_pct, 2) AS otif_pct,
-    ROUND(avg_otif_pct - 3 * stddev_otif_pct, 2) AS lower_control_limit  -- no UCL: OTIF is capped at 100 %
+    ROUND(avg_otif_pct - 3 * stddev_otif_pct, 2) AS lower_control_limit  -- no upper limit, max is 100 %
 FROM limits
 WHERE otif_pct < avg_otif_pct - 3 * stddev_otif_pct
 ORDER BY delivery_date;
 
 
--- Q6 — Are delivery promises honest or padded? (per state)
--- FINDING: Promises are padded everywhere (9–21 days early on average). North (AM, RO, AP, AC) has ~97 % OTIF
---   but ~20-day buffers: OTIF is bought with long promises. Northeast (AL 78.6 %, MA 82.6 %, SE 84.8 %)
---   is worst despite 9–10-day buffers, with high spread (13–18 days) -> the issue is predictability.
+-- Q6: Promise buffer and on-time rate per state
+-- Result: northern states ~97 % on time thanks to ~20-day buffers, Northeast worst (AL 78.6 %)
 WITH buffers AS (
     SELECT
         c.customer_state AS state,
@@ -384,9 +368,8 @@ GROUP BY 1
 ORDER BY otif_pct DESC, avg_buffer_days;
 
 
--- Q7 — Every continuous period where rolling OTIF was below the LCL (gaps & islands), LCL = mean - 2σ
--- FINDING: Two weak periods (LCL 85.9 %): 13–20 Jan 2018 (8 days, low 85.2 %) and
---   2 Apr–7 May 2018 (36 days, low 80.45 %). Spring 2018 is the worst disruption in the data.
+-- Q7: Periods below the 2σ limit (gaps & islands)
+-- Result: 13–20 Jan 2018 and 2 Apr – 7 May 2018 (36 days)
 WITH daily AS (
     SELECT
         o.order_delivered_customer_date::DATE AS delivery_date,
@@ -440,8 +423,8 @@ GROUP BY island_key
 ORDER BY period_start;
 
 
--- Q8.1 — How many customers buy a second time?
--- FINDING: Only 2,801 of 93,358 customers (3.0 %) have more than one delivered order. Retention is very weak.
+-- Q8.1: Repeat customers
+-- Result: 2,801 of 93,358 customers (3.0 %)
 WITH orders_per_customer AS (
     SELECT
         c.customer_unique_id,
@@ -459,9 +442,8 @@ SELECT
 FROM orders_per_customer;
 
 
--- Q8.2 — How soon is the second order, and is it bigger or smaller than the first?
--- FINDING: 37 % of second orders come within a week (likely top-ups), 32 % after 90+ days.
---   Value is about the same (-5…+5 BRL avg), ~half are bigger. Avg % change (+40–64 %) is skewed by small first orders.
+-- Q8.2: Time to second order and value change
+-- Result: 37 % order again within a week, value about the same
 WITH order_values AS (
     SELECT
         o.order_id,
@@ -513,10 +495,8 @@ GROUP BY 1
 ORDER BY 1;
 
 
--- Q8.3 — Market basket (self-join): which categories are bought together most?
--- FINDING: Cross-category baskets are rare (only 16 pairs in >10 orders). Top pair: bed_bath_table +
---   furniture_decor (70 orders). Home decor categories are a natural cross-sell bundle.
--- COUNT(DISTINCT order_id): COUNT(*) counted every item pair and inflated multi-item orders.
+-- Q8.3: Categories bought together (self-join)
+-- Result: bed_bath_table + furniture_decor is the most common pair (70 orders)
 WITH order_categories AS (
     SELECT
         oi.order_id,
@@ -536,19 +516,15 @@ JOIN order_categories b
 JOIN category_translation ta ON a.product_category_name = ta.product_category_name
 JOIN category_translation tb ON b.product_category_name = tb.product_category_name
 GROUP BY 1, 2
-HAVING COUNT(DISTINCT a.order_id) > 10  -- pair must appear in >10 orders
+HAVING COUNT(DISTINCT a.order_id) > 10
 ORDER BY 3 DESC;
 
 
--- Q9 — Business impact of high-risk sellers
--- Risk seller = >X % of orders late. Compare their share of revenue vs late orders and 1–2 star reviews,
---   and estimate the net effect of restricting or removing them.
--- Reviews are collapsed to one row per order first (547 orders have several; a direct JOIN inflated revenue).
--- Bad review = late order rated 1–2 stars.
+-- Q9: Risk sellers (>20 % of orders late)
+-- One review per order. Bad review = late order with 1–2 stars
 
--- Q9.1 — Risk group vs others (threshold 20 %)
--- FINDING: 37 risk sellers make 1.7 % of revenue but 4.2 % of late orders and 4.8 % of bad reviews
---   (2.4–2.8x more harm than value).
+-- Q9.1: Risk sellers vs others
+-- Result: 1.7 % of revenue but 4.2 % of late orders
 WITH reviews_per_order AS (
     SELECT order_id, MIN(review_score) AS review_score
     FROM order_reviews
@@ -600,13 +576,9 @@ FROM groups
 ORDER BY 1 DESC;
 
 
--- Q9.2 — Net effect and sensitivity: remove risk sellers at 10 / 20 / 30 % thresholds
--- FINDING: 20 % is the most efficient: lose 1.7 % of revenue (~207k BRL), avoid 4.2 % of late orders,
---   ~800 BRL per avoided late order. 10 % would cost 17.5 % of revenue (1,043 BRL each); 30 % hits only 9 sellers.
--- RECOMMENDATION: Removal fixes only ~4 % of late orders. Use sanctions (warning, SLA, lower visibility) at 20 %.
---   The real gains are in carrier performance (Q2b: transport causes most of the delay) and
---   Northeast delivery estimates (Q6).
--- Assumption: risk sellers' revenue is fully lost (worst case). Lower revenue_lost_per_late_avoided = better.
+-- Q9.2: What if risk sellers are removed (10 / 20 / 30 % thresholds)
+-- Result: 20 % is best, but it fixes only ~4 % of late orders (~800 BRL lost per avoided late order)
+-- Assumes their revenue is lost completely
 WITH reviews_per_order AS (
     SELECT order_id, MIN(review_score) AS review_score
     FROM order_reviews

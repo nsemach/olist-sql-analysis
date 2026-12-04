@@ -14,8 +14,8 @@ SQL = (ROOT / "sql" / "01_analysis.sql").read_text(encoding="utf-8")
 OUT = ROOT / "results"
 OUT.mkdir(exist_ok=True)
 
-# Split on query headers like "-- Q4b — Title" or "-- Q8.1 — Title"
-header = re.compile(r"^-- (Q[\d.]+[a-z]?) — (.+)$", re.MULTILINE)
+# Split on query headers like "-- Q4b: Title"
+header = re.compile(r"^-- (Q[\d.]+[a-z]?): (.+)$", re.MULTILINE)
 matches = list(header.finditer(SQL))
 
 con = duckdb.connect(str(DB), read_only=True)

@@ -1,11 +1,6 @@
-/* ============================================================
-   Tables for the Power BI dashboard, exported to Parquet.
-   Run from the repo root after 00_load_data.sql.
-   Same rules as 01_analysis.sql: delivered orders with a delivery date,
-   one review per order (lowest score), impossible lead times -> NULL.
-   ============================================================ */
+-- Tables for Power BI, saved as Parquet. Run from the repo root after 00_load_data.sql.
 
--- Fact table: one row per delivered order
+-- One row per delivered order
 COPY (
     WITH reviews_per_order AS (
         SELECT order_id, MIN(review_score) AS review_score
@@ -48,7 +43,7 @@ COPY (
         END AS region,
         purchase_date,
         delivery_date,
-        -- 22 orders have impossible dates -> no lead time for them
+        -- 22 orders have impossible dates
         CASE WHEN handling_days >= 0 AND transport_days >= 0 THEN handling_days  END AS handling_days,
         CASE WHEN handling_days >= 0 AND transport_days >= 0 THEN transport_days END AS transport_days,
         days_late,
@@ -72,7 +67,7 @@ COPY (
 ) TO 'powerbi/data/orders.parquet' (FORMAT PARQUET);
 
 
--- Daily rolling 30-day on-time rate with control limits (same logic as Q1 / Q5 / Q7)
+-- Rolling 30-day on-time rate with control limits (same as Q1, Q5, Q7)
 COPY (
     WITH daily AS (
         SELECT
