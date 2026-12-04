@@ -53,6 +53,12 @@ gaps & islands, Pareto analysis, z-scores, confidence intervals, self-joins, sce
 4. For Power BI: run `sql/02_powerbi_tables.sql`, then open `powerbi/Olist.pbip`.
    The report reads the data from `C:\olist\powerbi\data\`. If the repo is somewhere else, change the path in Power Query.
 
+## Next steps
+
+- Add carrier and freight data to see which carriers cause the delays.
+- Find out what happened in spring 2018 (volume spike, strikes, carrier change?).
+- Publish the dashboard to Power BI Service so it can be viewed without Desktop.
+
 ## Notes
 
 - "On-time" = delivered on or before the promised date. The data has no "in full" info, so this is not a full OTIF.
